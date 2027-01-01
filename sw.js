@@ -1,5 +1,5 @@
 // 앱 화면 파일만 저장해 인터넷 없이도 열리게 합니다. 그림은 앱이 기기 저장소에 따로 보관합니다.
-const V = 'pin-drawer-v1.2.0';
+const V = 'pin-drawer-v1.2.1';
 // 그림을 알아보는 파일(약 60MB)은 처음 쓸 때 한 번만 받아 따로 둡니다. ai/ 안의 파일을 바꾸면 이 이름도 바꿉니다.
 const AI = 'pin-ai-1';
 const SHELL = ['./', 'index.html', 'style.css', 'js/app.js', 'js/store.js', 'js/drive.js', 'js/importer.js', 'js/util.js', 'js/lock.js', 'js/inbox.js', 'js/ai.js', 'js/eye.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
