@@ -2,7 +2,8 @@ import * as S from './store.js';
 import * as D from './drive.js';
 import * as I from './importer.js';
 import * as L from './lock.js';
-import { esc, fmt, day, ageText, ageDays, perDay, COLORS, hasColor, similar, shape } from './util.js';
+import * as N from './inbox.js';
+import { esc, fmt, day, ageText, ageDays, perDay, COLORS, hasColor, similar, shape, fileName } from './util.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC = {
@@ -84,7 +85,7 @@ document.addEventListener('click', e => {
   const k = b.dataset.go; if (['all', 'star', 'new', 'trash'].includes(k)) go({ kind: k }); else { v.page = k; draw(); $('#scroll').scrollTop = 0; }
 });
 const SY = { off: '연결 안 됨', busy: '맞추는 중', ok: '저장됨', login: '다시 연결', offline: '인터넷 없음', error: '다시 시도' };
-function drawSync() { const b = $('#sync'); b.className = 'sync ' + D.state; b.innerHTML = `<i></i><span>${SY[D.state]}</span>`; b.setAttribute('aria-label', '구글드라이브 ' + SY[D.state]); }
+function drawSync() { const b = $('#sync'); b.className = 'sync ' + D.state; b.innerHTML = `<i></i><span>${SY[D.state]}${N.waiting() && D.state !== 'ok' ? ` (${N.waiting()}장 대기)` : ''}</span>`; b.setAttribute('aria-label', '구글드라이브 ' + SY[D.state]); }
 $('#sync').onclick = async () => { try { if (!D.ready()) await D.connect(D.linked() ? '' : 'select_account'); else await D.sync(); toast('구글드라이브와 맞췄습니다.'); wants.clear(); paint(true); } catch (e) { toast(e.message === 'login' ? '한 번 더 눌러 연결해 주세요.' : e.message); } };
 D.onState(() => { if (unlocked) drawSync(); if (D.state === 'ok') { wants.clear(); if (unlocked) paint(); } });
 
@@ -173,7 +174,6 @@ function ask(title, text, yes, danger) { return new Promise(ok => { const b = dl
 function emptyTrash() { const l = [...S.items.values()].filter(i => i.del && !i.gone); ask('휴지통을 비울까요?', `${fmt(l.length)}장을 구글드라이브 휴지통으로 옮깁니다. 구글드라이브에서 30일 안에는 되살릴 수 있고, 그 뒤에는 완전히 지워집니다.`, '비우기', true).then(async y => { if (!y) return; if (!D.ready()) return toast('구글드라이브를 먼저 연결해 주세요.'); let n = 0; for (const i of l) { try { if (i.fid) await D.trash(i.fid); i.gone = 1; i.fid = ''; i.memo = ''; n++; } catch { break; } } await S.save(l.filter(i => i.gone)); S.delLocal(l.filter(i => i.gone).map(i => i.id)); toast(n === l.length ? '휴지통을 비웠습니다.' : `${n}장만 비웠습니다. 잠시 뒤 다시 해 주세요.`); }); }
 function askTags(l) { const have = l.length === 1 ? (l[0].tags || []).join(', ') : ''; const all = [...new Set(live().flatMap(i => i.tags || []))].slice(0, 30); dlg(`<h2>태그</h2><form id="tf"><input id="tags" value="${esc(have)}" placeholder="예: 배경화면 후보, 따라 그리기" autocomplete="off"><p class="mute">쉼표로 여러 개를 적을 수 있습니다.</p><div class="chips">${all.map(t => `<button type="button" class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div><div class="acts"><button type="button" class="btn" data-x>취소</button><button class="btn main">저장</button></div></form>`); $('#tags').focus(); $$('#box .chip').forEach(c => c.onclick = () => { const x = $('#tags'); x.value = [x.value.trim().replace(/,$/, ''), c.dataset.t].filter(Boolean).join(', '); }); $('#tf').onsubmit = async e => { e.preventDefault(); const t = $('#tags').value.split(',').map(s => s.trim()).filter(Boolean); l.forEach(i => { i.tags = [...new Set(l.length === 1 ? t : [...(i.tags || []), ...t])]; }); await S.save(l); close(); sel = null; pickbar(); if (cur) info(); }; }
 function askMove(l) { const o = tree(), one = l[0]; dlg(`<h2>분야 바꾸기</h2><form id="mf"><label>큰 분야<input id="mb" list="lb" value="${esc(one.b)}" required maxlength="30"></label><label>분야<input id="mm" list="lf" value="${esc(one.f)}" required maxlength="30"></label><datalist id="lb">${o.map(x => `<option value="${esc(x[0])}">`).join('')}</datalist><datalist id="lf">${o.flatMap(x => [...x[1].f.keys()]).map(f => `<option value="${esc(f)}">`).join('')}</datalist>${l.length === 1 ? `<label>이름<input id="mn" value="${esc(one.n)}" required maxlength="60"></label>` : ''}<div class="acts"><button type="button" class="btn" data-x>취소</button><button class="btn main">바꾸기</button></div></form>`); $('#mf').onsubmit = async e => { e.preventDefault(); const b = $('#mb').value.trim(), f = $('#mm').value.trim(), n = $('#mn')?.value.trim(); if (!b || !f) return; l.forEach(i => { i.b = b; i.f = f; if (n) i.n = n; }); await S.save(l); close(); sel = null; pickbar(); if (cur) info(); if (D.ready()) (async () => { for (const i of l) if (i.fid) await D.moveFile(i.fid, b, fileName(i)); })().catch(() => {}); }; }
-const fileName = i => (i.h ? `${i.f}-${String(i.h).padStart(6, '0')}-${i.a}-${i.n}` : i.n).replace(/[\\/:*?"<>|]/g, ' ') + '.jpg';
 
 /* ───── 크게 보기 ───── */
 let cur = null, ring = [], fullUrl = '', turn = 0;
@@ -236,6 +236,7 @@ const PAGES = {
     const lg = S.kv.log || [], d = S.kv.dir, old = lg[0] ? Math.floor((Date.now() - lg[0].t) / 864e5) : -1;
     p.innerHTML = `<h1>새 그림 넣기</h1><p class="lead">그림을 구글드라이브에 올리고 분야별로 정리합니다. 이미 있는 그림은 알아보고 건너뜁니다.</p>${old >= 30 ? `<p class="warn">마지막으로 넣은 지 ${old}일 지났습니다. 새로 조사할 때가 되었습니다.</p>` : ''}
     <div class="drop" id="drop"><h2>${d ? `「${esc(d.name)}」 폴더` : '그림 폴더 고르기'}</h2><p>${found ? `새 그림 ${fmt(found[0])}장이 있습니다.` : d ? '폴더에 새로 생긴 그림만 골라 넣습니다.' : 'PC에서는 wall4k 안의 reference, pinterest, _top 폴더를 골라 주세요. 다음부터는 폴더를 기억합니다.'}</p><div class="acts">${d ? '<button class="btn main" id="again">새 그림 찾아 넣기</button><button class="btn" id="cd">다른 폴더 고르기</button>' : '<button class="btn main" id="cd">폴더 고르기</button>'}<button class="btn" id="cf">그림만 고르기</button></div><p class="mute wide-only">그림이나 폴더를 이 창으로 끌어다 놓거나, 복사한 그림을 붙여넣어도 됩니다.</p></div><div id="job">${jobHtml()}</div>
+    <section><h2>핀터레스트에서 바로 담기</h2><p>PC 크롬: 핀터레스트 그림에 마우스를 올리면 나오는 [핀 서랍 추가]를 누르면 분야, 이름, 하트, 기간까지 저절로 담깁니다. 처음 한 번 <a href="pin-drawer-chrome.zip" download>크롬용 단추</a>를 설치해 주세요.</p><p>갤럭시: 그림이나 핀의 공유 단추에서 「핀 서랍」을 고르세요. 핀 주소만 공유하면 PC 크롬에서 핀 서랍을 열 때 그림이 담깁니다.</p><p class="mute">분야는 그림을 보고 정하며 다섯 장 중 네 장쯤 맞습니다. 틀리면 「분야·이름 바꾸기」로 고쳐 주세요.</p></section>
     ${d && canDir ? `<section><h2>PC 공간 비우기</h2><p>구글드라이브에 똑같은 그림이 올라간 것을 한 장씩 확인한 뒤, PC 폴더의 그림을 지웁니다. 지우기 전에 몇 장인지 먼저 보여 드립니다.</p><button class="btn" id="cl">확인하고 비우기</button></section>` : ''}
     ${lg.length ? `<section><h2>넣은 기록</h2><ul class="log">${lg.slice(0, 12).map(l => `<li><span>${day(l.t)}</span> 새 그림 ${fmt(l.add)}장${l.up ? `, 하트 고침 ${fmt(l.up)}장` : ''}</li>`).join('')}</ul></section>` : ''}`;
     $('#cd').onclick = chooseDir; $('#cf').onclick = () => $('#files').click(); if ($('#again')) $('#again').onclick = fromDir; if ($('#cl')) $('#cl').onclick = clean; if ($('#stop')) $('#stop').onclick = () => { I.job.stop = true; };
@@ -250,7 +251,7 @@ const PAGES = {
     p.innerHTML = `<h1>설정</h1><section><h2>구글드라이브</h2><p id="qt">${D.linked() ? '연결되어 있습니다. 그림은 내 드라이브의 「핀 서랍」 폴더에 있습니다.' : '연결되지 않았습니다.'}</p><div class="acts"><button class="btn" id="sre">${D.linked() ? '다시 연결' : '연결하기'}</button>${D.linked() ? '<button class="btn" id="soff">이 기기에서 연결 끊기</button>' : ''}</div></section>
     <section><h2>비번</h2><p>비번은 앱 화면을 가려 주는 잠금입니다. 그림 자체는 내 구글 계정으로만 열립니다.</p><label>화면을 떠난 뒤 다시 잠그기 <select id="idle">${[[0, '바로'], [1, '1분'], [5, '5분'], [30, '30분']].map(o => `<option value="${o[0]}"${ui.idle === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label><div class="acts"><button class="btn" id="spin">비번 바꾸기</button><button class="btn" id="slock">지금 잠그기</button></div></section>
     <section><h2>화면</h2><label>밝기 <select id="sth">${[['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게']].map(o => `<option value="${o[0]}"${ui.theme === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label></section>
-    <section><h2>앱처럼 쓰기</h2><p>PC는 주소창 오른쪽의 설치 단추, 갤럭시는 크롬 메뉴의 「홈 화면에 추가」, 아이폰과 아이패드는 공유 단추의 「홈 화면에 추가」를 누르세요.</p></section><p class="mute">핀 서랍 1.0.2. 모은 그림은 다른 사람의 작품이니 참고용으로만 보세요.</p>`;
+    <section><h2>앱처럼 쓰기</h2><p>PC는 주소창 오른쪽의 설치 단추, 갤럭시는 크롬 메뉴의 「홈 화면에 추가」, 아이폰과 아이패드는 공유 단추의 「홈 화면에 추가」를 누르세요.</p></section><p class="mute">핀 서랍 1.1.0. 모은 그림은 다른 사람의 작품이니 참고용으로만 보세요.</p>`;
     $('#sre').onclick = () => $('#sync').onclick().then(() => PAGES.set(p)); if ($('#soff')) $('#soff').onclick = async () => { if (!await ask('연결을 끊을까요?', '이 기기에 저장된 목록과 미리보기도 함께 지웁니다. 구글드라이브의 그림은 그대로 있습니다.', '연결 끊기')) return; try { await D.disconnect(); } catch { return toast('아직 올리지 못한 변경이 있습니다. 다시 연결한 뒤 끊어 주세요.'); } sessionStorage.clear(); S.wipe(); location.reload(); };
     $('#idle').onchange = e => { ui.idle = +e.target.value; keep(); }; $('#sth').onchange = e => { ui.theme = e.target.value; keep(); theme(); }; $('#spin').onclick = () => showGate('new'); $('#slock').onclick = lock;
     if (D.ready()) D.quota().then(q => { const s = q.storageQuota, mine = live().reduce((a, i) => a + (i.s || 0), 0); if ($('#qt')) $('#qt').textContent = `연결되어 있습니다. 이 서랍은 ${fmt(Math.round(mine / 1048576))}MB를 씁니다.` + (s.limit ? ` 드라이브 전체는 ${(s.usage / 2 ** 30).toFixed(1)}GB / ${fmt(Math.round(s.limit / 2 ** 30))}GB입니다.` : ''); }).catch(() => {});
@@ -266,6 +267,10 @@ addEventListener('beforeunload', e => { if (I.job.on) e.preventDefault(); });
 S.onChange(w => { if (!unlocked) return; if (w === 'items') { drawSide(); if (v.page === 'grid') { const y = $('#scroll').scrollTop; drawPage(); $('#scroll').scrollTop = y; } } });
 ['pointerdown', 'keydown'].forEach(t => addEventListener(t, e => { if (unlocked && !e.target.closest?.('#sync,#sre')) D.silent(); }, { capture: true, passive: true }));
 theme();
-try { await S.open(); D.start(); showGate(!D.linked() ? 'connect' : L.has() ? 'enter' : 'new'); if (!D.linked() && D.ready()) { /* 같은 탭에서 새로고침한 경우 */ } }
+N.onDone(r => {
+  if (!unlocked) return; drawSync(); if (r.same) return toast(`이미 있는 그림입니다. ${r.it.f}, ${r.it.n}`); if (r.link) return toast('핀 주소를 적어 두었습니다. PC 크롬에서 핀 서랍을 열면 그림까지 담깁니다.');
+  if (r.fail) return toast('그림 한 장을 읽지 못했습니다.'); if (r.it) toast(`${r.it.f} 분야에 넣었습니다: ${r.it.n}`, '바꾸기', () => askMove([r.it]));
+});
+try { await S.open(); N.start(); D.start(); showGate(!D.linked() ? 'connect' : L.has() ? 'enter' : 'new'); if (!D.linked() && D.ready()) { /* 같은 탭에서 새로고침한 경우 */ } }
 catch (e) { console.error(e); $('#gate').innerHTML = '<div class="gatebox"><h1>열지 못했습니다</h1><p>브라우저의 시크릿 모드나 저장 공간 제한 때문일 수 있습니다. 일반 창에서 다시 열어 주세요.</p></div>'; }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

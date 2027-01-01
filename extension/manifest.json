@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "핀 서랍 추가",
+  "version": "1.0.0",
+  "description": "핀터레스트 그림에 [핀 서랍 추가] 단추를 붙입니다. 누르면 원본 그림과 하트, 기간, 주소를 내 핀 서랍에 담습니다.",
+  "icons": {
+    "128": "icon.png"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://*.pinterest.com/*",
+    "https://*.pinterest.co.kr/*",
+    "https://i.pinimg.com/*",
+    "https://pin.it/*",
+    "https://duulnet-dev.github.io/pin-drawer/*"
+  ],
+  "background": {
+    "service_worker": "back.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.pinterest.com/*",
+        "https://*.pinterest.co.kr/*"
+      ],
+      "js": [
+        "pinterest.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://duulnet-dev.github.io/pin-drawer/*"
+      ],
+      "js": [
+        "drawer.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "pin.js"
+      ],
+      "matches": [
+        "https://*.pinterest.com/*",
+        "https://*.pinterest.co.kr/*"
+      ]
+    }
+  ]
+}

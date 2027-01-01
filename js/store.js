@@ -14,6 +14,9 @@ export async function open() {
   navigator.storage?.persist?.().catch(() => {});
 }
 export const setKv = (k, v) => { kv[k] = v; return wrap(st('kv', 'readwrite').put(v, k)); };
+export const delKv = k => { delete kv[k]; return wrap(st('kv', 'readwrite').delete(k)); };
+export const kvKeys = () => wrap(st('kv').getAllKeys());
+export const getKv = k => wrap(st('kv').get(k));
 const write = list => new Promise((ok, no) => { const t = db.transaction('items', 'readwrite'), s = t.objectStore('items'); list.forEach(i => s.put(i)); t.oncomplete = ok; t.onerror = () => no(t.error); });
 export async function save(list, quiet) { const t = Date.now(); list.forEach(i => { i.t = Math.max(t, (i.t || 0) + 1); items.set(i.id, i); }); await write(list); markDirty(); if (!quiet) emit('items'); }
 export async function absorb(remote) { const before = new Map(items), r = merge(items, remote); if (r.changed) { await write([...items.values()].filter(i => before.get(i.id) !== i)); emit('items'); } return r; }

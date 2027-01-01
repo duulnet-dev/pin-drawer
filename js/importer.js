@@ -1,7 +1,8 @@
 /* 새 그림 넣기. 이미 있는 그림은 내용으로 알아보고 건너뜁니다. 하트 숫자가 바뀐 그림은 숫자만 고치고 변화를 남깁니다. */
 import * as S from './store.js';
 import * as D from './drive.js';
-import { parseName, parseCsv, sha256, histogram, makePack, day } from './util.js';
+import { judge } from './ai.js';
+import { parseName, parseCsv, sha256, histogram, makePack, day, goodTitle } from './util.js';
 const IMG = /\.(jpe?g|png|webp|gif|avif|bmp)$/i, THUMB = 440, LANES = 4, PACK = 40;
 export async function scanHandle(root) {
   const out = []; let csv = null;
@@ -24,7 +25,7 @@ export async function scanList(list) {
   }
   return { files: out, csv, top };
 }
-async function look(blob) {
+export async function look(blob) {
   const bmp = await createImageBitmap(blob), w = bmp.width, ht = bmp.height, k = Math.min(1, THUMB / w, 1100 / ht);
   const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(ht * k));
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
@@ -33,7 +34,7 @@ async function look(blob) {
   return { w, ht, c: histogram(y.getImageData(0, 0, 32, 32).data), th };
 }
 export const job = { on: false, stop: false, done: 0, total: 0, added: 0, updated: 0, same: 0, failed: [], note: '' };
-const bigOf = f => { for (const i of S.items.values()) if (i.f === f && !i.del) return i.b; return ''; };
+export const bigOf = f => { for (const i of S.items.values()) if (i.f === f && !i.del) return i.b; return ''; };
 export async function run({ files, csv, top = '' }, tell) {
   if (job.on) return; D.pace(8000); Object.assign(job, { on: true, stop: false, done: 0, total: files.length, added: 0, updated: 0, same: 0, failed: [], note: '' });
   const pins = new Map(); if (csv) for (const r of parseCsv(csv)) if (r.pin && r.file) pins.set(r.file.normalize('NFC').replace(/\\/g, '/'), r.pin);
@@ -54,7 +55,9 @@ export async function run({ files, csv, top = '' }, tell) {
         const pin = pins.get([...path, f.name.normalize('NFC')].join('/')); if (pin && !old.pin) { old.pin = pin; up = true; }
         if (up) { await S.save([old], true); job.updated++; } else job.same++; return;
       }
-      const l = await look(file), field = p.f || path.at(-1) || '미분류', big = p.f ? path[0] || bigOf(field) || (top && !/^[_.]/.test(top) ? top : '기타') : path.length ? '내 수집' : '기타';
+      const l = await look(file), ai = !p.f && !path.length ? await judge(file).catch(() => null) : null;
+      if (ai) p.n = goodTitle(p.n) || ai.n;
+      const field = p.f || path.at(-1) || ai?.f || '미분류', big = ai ? bigOf(ai.f) || ai.b : p.f ? path[0] || bigOf(field) || (top && !/^[_.]/.test(top) ? top : '기타') : path.length ? '내 수집' : '기타';
       const fid = have.get(id) || await D.uploadImage(file.type ? file : file.slice(0, file.size, 'image/jpeg'), f.name.normalize('NFC'), big, id);
       const it = { id, n: p.n, f: field, b: big, h: p.h, a: p.a, d: on, add: Date.now(), pin: pins.get([...path, f.name.normalize('NFC')].join('/')) || '', w: l.w, ht: l.ht, c: l.c, s: file.size, fid, pk: '' };
       await S.putThumbs([[id, l.th]]); await S.save([it], true); seen[key] = id; job.added++; bag.push({ it, th: l.th }); if (bag.length >= PACK) flush().catch(e => { fatal = e; });

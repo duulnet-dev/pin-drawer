@@ -71,3 +71,10 @@ export function merge(local, remote) {
   for (const id of local.keys()) if (!seen.has(id)) stale = true;
   return { changed, stale };
 }
+/* 내려받을 때와 드라이브에 둘 때 쓰는 파일명 */
+export const fileName = i => (i.h ? `${i.f}-${String(i.h).padStart(6, '0')}-${i.a}-${i.n}` : `${i.f}-${i.n}`).replace(/[\\/:*?"<>|]/g, ' ') + '.jpg';
+/* 올라온 날에서 지금까지를 5D, 3M, 2Y처럼 */
+export function ageFrom(created, now = Date.now()) { const d = Math.floor((now - new Date(created)) / 864e5); if (!(d >= 0)) return ''; return d < 31 ? Math.max(1, d) + 'D' : d < 365 ? Math.min(11, Math.round(d / 30.4)) + 'M' : Math.floor(d / 365) + 'Y'; }
+/* 핀 제목이 짧은 우리말이면 그대로 이름으로 씁니다. */
+export const goodTitle = t => { t = String(t || '').normalize('NFC').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim(); return /[가-힣]/.test(t) && t.length >= 2 && t.length <= 20 ? t : ''; };
+export const pinLink = t => /https?:\/\/(?:pin\.it|(?:[\w-]+\.)?pinterest\.[a-z.]{2,6})\/[^\s"'<>]+/i.exec(String(t || ''))?.[0] || '';
