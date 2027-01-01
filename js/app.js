@@ -71,11 +71,11 @@ function tree() { const t = new Map(); for (const i of live()) { if (!t.has(i.b)
 const side = (id, ic, t, n, on) => `<button class="row${on ? ' on' : ''}" data-go="${id}">${ic}<span>${t}</span>${n === '' ? '' : `<b>${fmt(n)}</b>`}</button>`;
 function treeHtml() { return tree().map(([b, x]) => { const on = v.page === 'grid' && v.b === b, open = v.open === b || on; return `<div class="grp"><button class="row${on && !v.f ? ' on' : ''}" data-b="${esc(b)}" aria-expanded="${open}"><span>${esc(b)}</span><b>${fmt(x.n)}</b></button>${open ? `<div class="subs">${[...x.f].sort((p, q) => q[1] - p[1]).map(([f, n]) => `<button class="row sub${on && v.f === f ? ' on' : ''}" data-b="${esc(b)}" data-f="${esc(f)}"><span>${esc(f)}</span><b>${n}</b></button>`).join('')}</div>` : ''}</div>`; }).join(''); }
 function drawSide() {
-  const l = live(), g = v.page === 'grid';
+  const l = live(), g = v.page === 'grid', y = $('#side .menu')?.scrollTop || 0;
   $('#side').innerHTML = `<div class="brand"><img src="icons/icon-192.png" alt="" width="28" height="28"><strong>핀 서랍</strong></div>
   <div class="menu">${side('all', IC.all, '모든 그림', l.length, g && v.kind === 'all' && !v.b)}${side('star', IC.heart, '찜한 그림', l.filter(i => i.star).length, g && v.kind === 'star')}${side('new', IC.new, '최근에 넣은 그림', '', g && v.kind === 'new')}
   <h2>분야</h2>${treeHtml() || '<p class="mute">아직 그림이 없습니다.</p>'}</div>
-  <div class="foot">${side('add', IC.add, '새 그림 넣기', '', v.page === 'add')}${side('stat', IC.stat, '분야별 인기', '', v.page === 'stat')}${side('trash', IC.trash, '휴지통', [...S.items.values()].filter(i => i.del && !i.gone).length, g && v.kind === 'trash')}${side('set', IC.gear, '설정', '', v.page === 'set')}</div>`;
+  <div class="foot">${side('add', IC.add, '새 그림 넣기', '', v.page === 'add')}${side('stat', IC.stat, '분야별 인기', '', v.page === 'stat')}${side('trash', IC.trash, '휴지통', [...S.items.values()].filter(i => i.del && !i.gone).length, g && v.kind === 'trash')}${side('set', IC.gear, '설정', '', v.page === 'set')}</div>`; $('#side .menu').scrollTop = y;
 }
 function drawNav() { const g = v.page === 'grid'; $('#nav').innerHTML = [['all', IC.all, '모두', g && v.kind === 'all' && !v.b], ['fields', IC.drawer, '분야', v.page === 'fields' || g && v.b], ['star', IC.heart, '찜', g && v.kind === 'star'], ['add', IC.add, '넣기', v.page === 'add'], ['more', IC.more, '더보기', ['more', 'stat', 'set'].includes(v.page) || v.kind === 'trash']].map(([id, ic, t, on]) => `<button data-go="${id}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${ic}<span>${t}</span></button>`).join(''); }
 document.addEventListener('click', e => {
@@ -144,7 +144,7 @@ async function thumb(i) {
   if (urls.size > 700) for (const [k, x] of urls) { if (urls.size <= 500) break; if (!cells.has(k) && k !== cur?.id) { URL.revokeObjectURL(x); urls.delete(k); } } return u;
 }
 $('#scroll').addEventListener('scroll', () => { raf ||= requestAnimationFrame(() => { raf = 0; paint(); }); }, { passive: true });
-new ResizeObserver(() => layout()).observe($('#scroll'));
+let lastW = 0; new ResizeObserver(() => { const w = $('#grid').clientWidth; if (w !== lastW) { lastW = w; layout(); } else paint(); }).observe($('#scroll'));
 let holdT, held = false;
 $('#grid').addEventListener('pointerdown', e => { const c = e.target.closest('article'); held = false; clearTimeout(holdT); if (c && !sel) { const x = e.clientX, y = e.clientY; holdT = setTimeout(() => { held = true; sel = new Set([c.dataset.id]); pickbar(); }, 550); const mv = m => { if (Math.hypot(m.clientX - x, m.clientY - y) > 9) { clearTimeout(holdT); removeEventListener('pointermove', mv); } }; addEventListener('pointermove', mv); } });
 ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, () => clearTimeout(holdT))); $('#grid').addEventListener('contextmenu', e => { if (held) e.preventDefault(); });
@@ -250,7 +250,7 @@ const PAGES = {
     p.innerHTML = `<h1>설정</h1><section><h2>구글드라이브</h2><p id="qt">${D.linked() ? '연결되어 있습니다. 그림은 내 드라이브의 「핀 서랍」 폴더에 있습니다.' : '연결되지 않았습니다.'}</p><div class="acts"><button class="btn" id="sre">${D.linked() ? '다시 연결' : '연결하기'}</button>${D.linked() ? '<button class="btn" id="soff">이 기기에서 연결 끊기</button>' : ''}</div></section>
     <section><h2>비번</h2><p>비번은 앱 화면을 가려 주는 잠금입니다. 그림 자체는 내 구글 계정으로만 열립니다.</p><label>화면을 떠난 뒤 다시 잠그기 <select id="idle">${[[0, '바로'], [1, '1분'], [5, '5분'], [30, '30분']].map(o => `<option value="${o[0]}"${ui.idle === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label><div class="acts"><button class="btn" id="spin">비번 바꾸기</button><button class="btn" id="slock">지금 잠그기</button></div></section>
     <section><h2>화면</h2><label>밝기 <select id="sth">${[['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게']].map(o => `<option value="${o[0]}"${ui.theme === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label></section>
-    <section><h2>앱처럼 쓰기</h2><p>PC는 주소창 오른쪽의 설치 단추, 갤럭시는 크롬 메뉴의 「홈 화면에 추가」, 아이폰과 아이패드는 공유 단추의 「홈 화면에 추가」를 누르세요.</p></section><p class="mute">핀 서랍 1.0.1. 모은 그림은 다른 사람의 작품이니 참고용으로만 보세요.</p>`;
+    <section><h2>앱처럼 쓰기</h2><p>PC는 주소창 오른쪽의 설치 단추, 갤럭시는 크롬 메뉴의 「홈 화면에 추가」, 아이폰과 아이패드는 공유 단추의 「홈 화면에 추가」를 누르세요.</p></section><p class="mute">핀 서랍 1.0.2. 모은 그림은 다른 사람의 작품이니 참고용으로만 보세요.</p>`;
     $('#sre').onclick = () => $('#sync').onclick().then(() => PAGES.set(p)); if ($('#soff')) $('#soff').onclick = async () => { if (!await ask('연결을 끊을까요?', '이 기기에 저장된 목록과 미리보기도 함께 지웁니다. 구글드라이브의 그림은 그대로 있습니다.', '연결 끊기')) return; try { await D.disconnect(); } catch { return toast('아직 올리지 못한 변경이 있습니다. 다시 연결한 뒤 끊어 주세요.'); } sessionStorage.clear(); S.wipe(); location.reload(); };
     $('#idle').onchange = e => { ui.idle = +e.target.value; keep(); }; $('#sth').onchange = e => { ui.theme = e.target.value; keep(); theme(); }; $('#spin').onclick = () => showGate('new'); $('#slock').onclick = lock;
     if (D.ready()) D.quota().then(q => { const s = q.storageQuota, mine = live().reduce((a, i) => a + (i.s || 0), 0); if ($('#qt')) $('#qt').textContent = `연결되어 있습니다. 이 서랍은 ${fmt(Math.round(mine / 1048576))}MB를 씁니다.` + (s.limit ? ` 드라이브 전체는 ${(s.usage / 2 ** 30).toFixed(1)}GB / ${fmt(Math.round(s.limit / 2 ** 30))}GB입니다.` : ''); }).catch(() => {});
