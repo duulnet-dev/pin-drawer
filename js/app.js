@@ -3,7 +3,7 @@ import * as D from './drive.js';
 import * as I from './importer.js';
 import * as L from './lock.js';
 import * as N from './inbox.js';
-import { esc, fmt, day, ageText, ageDays, perDay, COLORS, hasColor, similar, shape, fileName } from './util.js';
+import { esc, fmt, day, ageText, ageDays, perDay, COLORS, hasColor, similar, shape, fileName, isHit } from './util.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC = {
@@ -15,7 +15,7 @@ const IC = {
 };
 const ui = Object.assign({ sort: 'day', col: 210, idle: 5, theme: '' }, (() => { try { return JSON.parse(localStorage.getItem('pin-drawer:ui')) || {}; } catch { return {}; } })());
 const keep = () => localStorage.setItem('pin-drawer:ui', JSON.stringify(ui));
-const v = { page: 'grid', kind: 'all', b: '', f: '', q: '', color: -1, shape: '', age: 0, min: 0, tag: '', seed: 1, open: '' };
+const v = { page: 'grid', kind: 'all', b: '', f: '', q: '', color: -1, shape: '', age: 0, min: 0, tag: '', hit: '', seed: 1, open: '' };
 const SORTS = [['day', '하루 하트 많은 순'], ['heart', '하트 많은 순'], ['add', '최근에 넣은 순'], ['fresh', '올라온 지 얼마 안 된 순'], ['rise', '하트가 많이 오른 순'], ['name', '이름 순'], ['mix', '섞어 보기']];
 const live = () => [...S.items.values()].filter(i => !i.del);
 let shown = [], sel = null, unlocked = false, toastT;
@@ -55,6 +55,8 @@ let hidAt = 0; document.addEventListener('visibilitychange', () => { if (documen
 const rise = i => i.hist?.length > 1 ? i.h - i.hist.at(-2)[1] : 0;
 const rnd = id => { let h = v.seed * 2654435761 >>> 0; for (let i = 0; i < 8; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0; return h; };
 const upDays = i => ageDays(i.a) ? ageDays(i.a) + Math.max(0, (Date.now() - new Date(i.d)) / 864e5) : 1e9;
+/* 인기 단추 세 개. 분야나 찾는 말과 함께 걸리고, 단추의 숫자는 지금 보는 곳에서 맞는 장수입니다. */
+const HITS = [['y1', '1년 안 1만 이상'], ['y3', '1년 안 3만 이상'], ['o10', '1년 이상 10만 이상']]; let nHit = {};
 function pick() {
   const q = v.q.trim().normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean);
   let l = [...S.items.values()].filter(i => v.kind === 'trash' ? i.del && !i.gone : !i.del);
@@ -62,10 +64,11 @@ function pick() {
   if (v.b) l = l.filter(i => i.b === v.b); if (v.f) l = l.filter(i => i.f === v.f); if (v.tag) l = l.filter(i => i.tags?.includes(v.tag));
   if (v.color >= 0) l = l.filter(i => hasColor(i, v.color)); if (v.shape) l = l.filter(i => shape(i) === v.shape); if (v.age) l = l.filter(i => upDays(i) <= v.age); if (v.min) l = l.filter(i => i.h >= v.min);
   if (q.length) l = l.filter(i => { const s = [i.n, i.f, i.b, i.memo, ...(i.tags || [])].join(' ').toLowerCase(); return q.every(w => s.includes(w)); });
+  nHit = Object.fromEntries(HITS.map(h => [h[0], l.filter(i => isHit(i, h[0])).length])); if (v.hit) l = l.filter(i => isHit(i, v.hit));
   const by = { day: (a, b) => perDay(b) - perDay(a), heart: (a, b) => b.h - a.h, add: (a, b) => b.add - a.add || b.h - a.h, fresh: (a, b) => upDays(a) - upDays(b), rise: (a, b) => rise(b) - rise(a) || b.h - a.h, name: (a, b) => (a.f + a.n).localeCompare(b.f + b.n, 'ko'), mix: (a, b) => rnd(a.id) - rnd(b.id) };
   return l.sort(by[ui.sort] || by.day);
 }
-const nFilter = () => (v.color >= 0) + !!v.shape + !!v.age + !!v.min + !!v.tag;
+const nFilter = () => !!v.hit + (v.color >= 0) + !!v.shape + !!v.age + !!v.min + !!v.tag;
 function go(x) { Object.assign(v, { page: 'grid', kind: 'all', b: '', f: '' }, x); draw(); $('#scroll').scrollTop = 0; }
 function draw() { if (!unlocked) return; drawSide(); drawNav(); drawSync(); drawFilters(); drawPage(); }
 function tree() { const t = new Map(); for (const i of live()) { if (!t.has(i.b)) t.set(i.b, { n: 0, f: new Map() }); const x = t.get(i.b); x.n++; x.f.set(i.f, (x.f.get(i.f) || 0) + 1); } return [...t].sort((a, b) => b[1].n - a[1].n); }
@@ -98,7 +101,7 @@ function drawFilters() {
   <div class="fl"><h3>모양</h3>${SH.map(a => chip('shape', a[0], a[1], v.shape === a[0])).join('')}</div>${tags.length ? `<div class="fl"><h3>태그</h3>${tags.map(t => chip('tag', t, t, v.tag === t)).join('')}</div>` : ''}${nFilter() ? '<button class="link" id="fclear">거르기 모두 풀기</button>' : ''}`;
   $('#fcount').textContent = nFilter() || ''; if ($('#fclear')) $('#fclear').onclick = clearF;
 }
-const clearF = () => { Object.assign(v, { color: -1, shape: '', age: 0, min: 0, tag: '' }); draw(); };
+const clearF = () => { Object.assign(v, { color: -1, shape: '', age: 0, min: 0, tag: '', hit: '' }); draw(); };
 $('#filters').onclick = e => { const b = e.target.closest('[data-set]'); if (!b) return; const k = b.dataset.set, x = ['color', 'age', 'min'].includes(k) ? +b.dataset.val : b.dataset.val; v[k] = v[k] === x ? (k === 'color' ? -1 : k === 'age' || k === 'min' ? 0 : '') : x; v.page = 'grid'; draw(); $('#scroll').scrollTop = 0; };
 $('#btnFilter').onclick = e => { const f = $('#filters'); f.hidden = !f.hidden; e.currentTarget.setAttribute('aria-expanded', !f.hidden); layout(); };
 $('#sort').innerHTML = SORTS.map(s => `<option value="${s[0]}">${s[1]}</option>`).join(''); $('#sort').value = ui.sort;
@@ -113,6 +116,8 @@ function drawPage() {
   if (!g) { cells.forEach(c => c.remove()); cells.clear(); PAGES[v.page]?.($('#page')); return; }
   shown = pick(); const name = v.kind === 'trash' ? '휴지통' : v.kind === 'star' ? '찜한 그림' : v.kind === 'new' ? '최근에 넣은 그림' : v.f || v.b || '모든 그림';
   $('#crumb').innerHTML = `<h1>${v.f ? `<button class="link" data-b="${esc(v.b)}">${esc(v.b)}</button> ` : ''}${esc(name)}</h1><span>${fmt(shown.length)}장</span>${v.kind === 'trash' && shown.length ? '<button class="link" id="empty">휴지통 비우기</button>' : ''}`;
+  if (v.kind !== 'trash') $('#crumb').insertAdjacentHTML('beforeend', `<div class="hits" role="group" aria-label="하트 많은 그림만 보기">${HITS.map(h => `<button class="chip${v.hit === h[0] ? ' on' : ''}" data-hit="${h[0]}" aria-pressed="${v.hit === h[0]}">${h[1]} <b>${fmt(nHit[h[0]])}</b></button>`).join('')}</div>`);
+  $$('[data-hit]').forEach(b => { b.onclick = () => { const h = b.dataset.hit, x = $('.hits').scrollLeft; v.hit = v.hit === h ? '' : h; drawFilters(); drawPage(); $('#scroll').scrollTop = 0; $('.hits').scrollLeft = x; $(`[data-hit="${h}"]`).focus({ preventScroll: true }); }; });
   if ($('#empty')) $('#empty').onclick = emptyTrash;
   if (!shown.length) $('#notice').innerHTML = S.items.size === 0 ? `<div class="blank"><h2>서랍이 비어 있습니다</h2><p>PC에서 모아 둔 그림 폴더를 고르면 구글드라이브로 올리면서 분야별로 정리합니다.</p><button class="btn main" data-go="add">새 그림 넣기</button></div>` : `<div class="blank"><h2>${v.kind === 'trash' ? '휴지통이 비어 있습니다' : v.kind === 'star' && !nFilter() && !v.q ? '아직 찜한 그림이 없습니다' : '맞는 그림이 없습니다'}</h2><p>${v.kind === 'star' && !v.q ? '그림에서 하트를 누르면 여기에 모입니다.' : nFilter() || v.q ? '찾는 말이나 거르기를 바꿔 보세요.' : ''}</p>${nFilter() ? '<button class="btn" id="nclear">거르기 모두 풀기</button>' : ''}</div>`;
   if ($('#nclear')) $('#nclear').onclick = clearF; layout();
@@ -251,7 +256,7 @@ const PAGES = {
     p.innerHTML = `<h1>설정</h1><section><h2>구글드라이브</h2><p id="qt">${D.linked() ? '연결되어 있습니다. 그림은 내 드라이브의 「핀 서랍」 폴더에 있습니다.' : '연결되지 않았습니다.'}</p><div class="acts"><button class="btn" id="sre">${D.linked() ? '다시 연결' : '연결하기'}</button>${D.linked() ? '<button class="btn" id="soff">이 기기에서 연결 끊기</button>' : ''}</div></section>
     <section><h2>비번</h2><p>비번은 앱 화면을 가려 주는 잠금입니다. 그림 자체는 내 구글 계정으로만 열립니다.</p><label>화면을 떠난 뒤 다시 잠그기 <select id="idle">${[[0, '바로'], [1, '1분'], [5, '5분'], [30, '30분']].map(o => `<option value="${o[0]}"${ui.idle === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label><div class="acts"><button class="btn" id="spin">비번 바꾸기</button><button class="btn" id="slock">지금 잠그기</button></div></section>
     <section><h2>화면</h2><label>밝기 <select id="sth">${[['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게']].map(o => `<option value="${o[0]}"${ui.theme === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label></section>
-    <section><h2>앱처럼 쓰기</h2><p>PC는 주소창 오른쪽의 설치 단추, 갤럭시는 크롬 메뉴의 「홈 화면에 추가」, 아이폰과 아이패드는 공유 단추의 「홈 화면에 추가」를 누르세요.</p></section><p class="mute">핀 서랍 1.1.0. 모은 그림은 다른 사람의 작품이니 참고용으로만 보세요.</p>`;
+    <section><h2>앱처럼 쓰기</h2><p>PC는 주소창 오른쪽의 설치 단추, 갤럭시는 크롬 메뉴의 「홈 화면에 추가」, 아이폰과 아이패드는 공유 단추의 「홈 화면에 추가」를 누르세요.</p></section><p class="mute">핀 서랍 1.2.0. 모은 그림은 다른 사람의 작품이니 참고용으로만 보세요.</p>`;
     $('#sre').onclick = () => $('#sync').onclick().then(() => PAGES.set(p)); if ($('#soff')) $('#soff').onclick = async () => { if (!await ask('연결을 끊을까요?', '이 기기에 저장된 목록과 미리보기도 함께 지웁니다. 구글드라이브의 그림은 그대로 있습니다.', '연결 끊기')) return; try { await D.disconnect(); } catch { return toast('아직 올리지 못한 변경이 있습니다. 다시 연결한 뒤 끊어 주세요.'); } sessionStorage.clear(); S.wipe(); location.reload(); };
     $('#idle').onchange = e => { ui.idle = +e.target.value; keep(); }; $('#sth').onchange = e => { ui.theme = e.target.value; keep(); theme(); }; $('#spin').onclick = () => showGate('new'); $('#slock').onclick = lock;
     if (D.ready()) D.quota().then(q => { const s = q.storageQuota, mine = live().reduce((a, i) => a + (i.s || 0), 0); if ($('#qt')) $('#qt').textContent = `연결되어 있습니다. 이 서랍은 ${fmt(Math.round(mine / 1048576))}MB를 씁니다.` + (s.limit ? ` 드라이브 전체는 ${(s.usage / 2 ** 30).toFixed(1)}GB / ${fmt(Math.round(s.limit / 2 ** 30))}GB입니다.` : ''); }).catch(() => {});

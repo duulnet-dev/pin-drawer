@@ -78,3 +78,5 @@ export function ageFrom(created, now = Date.now()) { const d = Math.floor((now -
 /* 핀 제목이 짧은 우리말이면 그대로 이름으로 씁니다. */
 export const goodTitle = t => { t = String(t || '').normalize('NFC').replace(/#\S+/g, '').replace(/\s+/g, ' ').trim(); return /[가-힣]/.test(t) && t.length >= 2 && t.length <= 20 ? t : ''; };
 export const pinLink = t => /https?:\/\/(?:pin\.it|(?:[\w-]+\.)?pinterest\.[a-z.]{2,6})\/[^\s"'<>]+/i.exec(String(t || ''))?.[0] || '';
+/* 인기 단추: 조사한 날의 하트와 그때까지의 기간으로 가립니다. 기간을 모르는 그림은 빠집니다. */
+export const isHit = (it, k) => { const d = ageDays(it.a); return !!d && (k === 'o10' ? d >= 365 && it.h >= 1e5 : d < 365 && it.h >= (k === 'y3' ? 3e4 : 1e4)); };
