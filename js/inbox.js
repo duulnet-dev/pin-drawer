@@ -15,13 +15,13 @@ async function one(key, x) {
   const clear = async r => { await S.delKv(key); if (x.link && S.items.get(x.link)?.link) { const l = S.items.get(x.link); l.link = ''; await S.save([l], true); } say({ t: 'done', k: x.k, same: !!r.same, fail: !!r.fail, f: r.it?.f, n: r.it?.n }); tell(r); };
   let it = alive(x.pin); const id = it ? '' : await sha256(await x.blob.arrayBuffer()), old = it || S.items.get(id), a = x.created ? ageFrom(x.created) : '', on = day(Date.now());
   if (old && !old.gone && old.fid) {
-    const back = !!old.del; old.del = 0; if (x.pin && !old.pin) old.pin = x.pin;
+    const back = !!old.del; old.del = 0; if (x.pin && !old.pin) old.pin = x.pin; if (x.ai !== undefined && !old.aim) old.ai = x.ai;
     if (x.h && x.h !== old.h) { if (old.h) old.hist = [...(old.hist || [[old.d, old.h]]), [on, x.h]].slice(-24); old.h = x.h; if (a) old.a = a; old.d = on; }
     await S.save([old]); return clear({ it: old, same: !back });
   }
   let l; try { l = await look(x.blob); } catch { return clear({ fail: true }); }
   let ai = null; try { ai = await judge(x.blob); } catch (e) { x.tries = (x.tries || 0) + 1; await S.setKv(key, x); if (x.tries < 3) throw e; }
-  it = { id, n: goodTitle(x.title) || ai?.n || '이름 없는 그림', f: ai?.f || '미분류', b: ai ? bigOf(ai.f) || ai.b : '기타', h: x.h || 0, a, d: on, add: Date.now(), pin: x.pin || '', w: l.w, ht: l.ht, c: l.c, s: x.blob.size, fid: '', pk: '', t: old?.t || 0 };
+  it = { id, n: goodTitle(x.title) || ai?.n || '이름 없는 그림', f: ai?.f || '미분류', b: ai ? bigOf(ai.f) || ai.b : '기타', h: x.h || 0, a, d: on, add: Date.now(), pin: x.pin || '', w: l.w, ht: l.ht, c: l.c, s: x.blob.size, fid: '', pk: '', t: old?.t || 0, ...(x.ai !== undefined && { ai: x.ai }) };
   it.fid = await D.uploadImage(x.blob.type ? x.blob : x.blob.slice(0, x.blob.size, 'image/jpeg'), fileName(it), it.b, id);
   await S.putThumbs([[id, l.th]]); S.putFull(id, x.blob); await S.save([it]); await clear({ it });
 }
@@ -46,15 +46,19 @@ async function shares() {
 }
 let sent = '';
 function report() {
-  const pins = [], links = []; for (const i of S.items.values()) { if (i.link) links.push({ id: i.id, url: i.link }); else if (i.pin && !i.del) pins.push(i.pin); }
-  const sig = pins.length + '|' + pins.at(-1) + '|' + links.map(l => l.id).join(); if (sig === sent) return; sent = sig; say({ t: 'have', pins, links });
+  const pins = [], links = [], check = []; for (const i of S.items.values()) { if (i.link) links.push({ id: i.id, url: i.link }); else if (i.pin && !i.del) { pins.push(i.pin); if (i.ai === undefined && /^\d+$/.test(i.pin)) check.push([i.h, i.pin]); } }
+  check.sort((a, b) => b[0] - a[0]); const sig = pins.length + '|' + pins.at(-1) + '|' + links.map(l => l.id).join(); if (sig === sent) return; sent = sig; say({ t: 'have', pins, links, check: check.map(c => c[1]) });
 }
 export function start() {
   addEventListener('message', async e => {
     if (e.source !== window || e.origin !== HERE || e.data?.to !== 'pin-app') return; const m = e.data;
     if (m.t === 'hello') { sent = ''; report(); return; }
+    if (m.t === 'ai' && m.r && typeof m.r === 'object') {
+      const l = []; for (const i of S.items.values()) if (i.pin && Object.hasOwn(m.r, i.pin) && !i.aim && !i.link) { const v = [1, 0, -1].includes(m.r[i.pin]) ? m.r[i.pin] : -1; if (i.ai !== v) { i.ai = v; l.push(i); } }
+      try { if (l.length) await S.save(l); say({ t: 'aigot' }); } catch (x) { console.warn('inbox', x.message); } return;
+    }
     if (m.t === 'linkdone') { const l = S.items.get(m.id); if (l?.link) { l.link = ''; await S.save([l], true); } return; }
-    if (m.t === 'pin' && m.blob instanceof Blob && /^image\//.test(m.blob.type)) { try { await put({ k: String(m.k), blob: m.blob, pin: /^\d+$/.test(m.pin) ? String(m.pin) : '', h: Math.max(0, Math.round(+m.h || 0)), created: m.created || '', title: String(m.title || ''), link: S.items.get(m.link)?.link ? m.link : '' }); say({ t: 'got', k: m.k, on: D.ready() }); } catch (x) { console.warn('inbox', x.message); } }
+    if (m.t === 'pin' && m.blob instanceof Blob && /^image\//.test(m.blob.type)) { try { await put({ k: String(m.k), blob: m.blob, pin: /^\d+$/.test(m.pin) ? String(m.pin) : '', h: Math.max(0, Math.round(+m.h || 0)), created: m.created || '', title: String(m.title || ''), ai: m.ai === 1 ? 1 : m.ai === 0 ? 0 : undefined, link: S.items.get(m.link)?.link ? m.link : '' }); say({ t: 'got', k: m.k, on: D.ready() }); } catch (x) { console.warn('inbox', x.message); } }
   });
   let t = 0; S.onChange(w => { if (w === 'items' && !t) t = setTimeout(() => { t = 0; report(); }, 800); });
   D.onState(s => { if (s === 'ok') pump(); }); say({ t: 'ready' }); report(); shares().catch(() => {});

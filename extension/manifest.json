@@ -1,14 +1,16 @@
 {
   "manifest_version": 3,
   "name": "핀 서랍 추가",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "핀터레스트 그림에 [핀 서랍 추가] 단추를 붙입니다. 누르면 원본 그림과 하트, 기간, 주소를 내 핀 서랍에 담습니다.",
   "icons": {
     "128": "icon.png"
   },
   "permissions": [
     "storage",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "alarms",
+    "power"
   ],
   "host_permissions": [
     "https://*.pinterest.com/*",
